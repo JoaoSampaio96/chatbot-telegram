@@ -1,0 +1,302 @@
+{
+  "name": "workflow-chatbot-telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "22edebec-7686-48f3-854a-fef6e00df68f",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -960,
+        112
+      ],
+      "webhookId": "telegram-weather-bot-webhook",
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "queue-field",
+              "name": "queue",
+              "value": "={{ \n  ($json.message?.text || '')\n    .trim()\n    .normalize('NFD')\n    .replace(/[\\u0300-\\u036f]/g, '')\n    .replace(/\\s*,\\s*/g, ',')\n    .toLowerCase()\n    + ',br'\n}}",
+              "type": "string"
+            },
+            {
+              "id": "chat-id-field",
+              "name": "chat_id",
+              "value": "={{ $json.message.chat.id }}",
+              "type": "string"
+            },
+            {
+              "id": "original-text-field",
+              "name": "texto_original",
+              "value": "={{ $json.message?.text || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "606d92ed-24f4-4def-bda6-942bdeea21fb",
+      "name": "Set - Captura e normaliza entrada",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -736,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.openweathermap.org/data/2.5/weather",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.queue }}"
+            },
+            {
+              "name": "units",
+              "value": "metric"
+            },
+            {
+              "name": "lang",
+              "value": "pt_br"
+            },
+            {
+              "name": "appid",
+              "value": "={{ $env.OPENWEATHER_API_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "14ae7f0f-4139-4af3-a5cb-5d3b65110638",
+      "name": "HTTP Request - OpenWeather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -496,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "status-success",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "has-temp",
+              "leftValue": "={{ $json.body?.main?.temp !== undefined }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a15e94e1-46fd-44b8-97ee-ba6dff1d3489",
+      "name": "IF - Resposta válida?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -256,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json.body || {};\nconst cidade = body.name || $node['Set - Captura e normaliza entrada'].json.texto_original || 'cidade informada';\nconst temp = Math.round(Number(body.main.temp));\nconst chatId = $node['Set - Captura e normaliza entrada'].json.chat_id;\nreturn [{ json: { chat_id: chatId, message: `🌤️ A temperatura em ${cidade} é de ${temp}°C.`, ok: true } }];"
+      },
+      "id": "733a6238-26ac-44db-85e3-dbd66edb93f5",
+      "name": "Code - Monta mensagem sucesso",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const chatId = $node['Set - Captura e normaliza entrada'].json.chat_id;\nreturn [{ json: { chat_id: chatId, message: '❌ Cidade não encontrada. Use o formato Cidade,UF,BR (ex.: São Paulo,SP,BR).', ok: false } }];"
+      },
+      "id": "0734c903-7f93-4e55-b05d-ea6009b43f07",
+      "name": "Code - Monta mensagem erro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "4510ffe3-ca57-47d6-bc59-8a94bd07ecac",
+      "name": "Telegram - Envia resposta",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        0
+      ],
+      "webhookId": "ec7ba53c-83f7-461c-a5db-115c4943d0c3",
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {}
+      },
+      "id": "6984eb2a-9bd1-4987-8af4-1ef54c26da5b",
+      "name": "Telegram - Envia erro",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        272,
+        224
+      ],
+      "webhookId": "e61cf75f-da2e-4b59-8fcc-c793038b2dde",
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set - Captura e normaliza entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set - Captura e normaliza entrada": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request - OpenWeather",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request - OpenWeather": {
+      "main": [
+        [
+          {
+            "node": "IF - Resposta válida?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF - Resposta válida?": {
+      "main": [
+        [
+          {
+            "node": "Code - Monta mensagem sucesso",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code - Monta mensagem erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Monta mensagem sucesso": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Envia resposta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code - Monta mensagem erro": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Envia erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
